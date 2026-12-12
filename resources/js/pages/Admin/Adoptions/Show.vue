@@ -15,7 +15,7 @@
             <div v-if="isPending" class="decision-panel">
                 <div class="decision-copy">
                     <p class="decision-kicker">Decision Needed</p>
-                    <p>Review and finalize this application.</p>
+                    <p>Approve the application or reject it. Approval makes the ₱500 fee payable.</p>
                 </div>
                 <div class="decision-actions">
                     <Link
@@ -51,7 +51,7 @@
                             <dt>Supporting Documents</dt>
                             <dd>
                                 <div v-for="(doc, idx) in documents" :key="idx" class="doc-link-wrap">
-                                    <a :href="`/storage/${doc}`" class="doc-link" target="_blank" rel="noopener">
+                                    <a :href="`/admin/adoptions/${adoption.id}/documents/${idx}`" class="doc-link" target="_blank" rel="noopener">
                                         View / Download {{ documents.length > 1 ? `Document ${idx + 1}` : '' }}
                                     </a>
                                 </div>
@@ -98,6 +98,44 @@
                         </div>
                     </div>
                 </article>
+
+                <article v-if="adoption.payment" class="panel panel-payment">
+                    <h2>Adoption Fee Payment</h2>
+                    <dl class="info-list">
+                        <div><dt>Fee</dt><dd>₱{{ Number(adoption.payment.amount).toFixed(2) }} {{ adoption.payment.currency }}</dd></div>
+                        <div><dt>Payment status</dt><dd><span class="payment-status" :class="paymentStatusClass(adoption.payment.status)">{{ adoption.payment.status }}</span></dd></div>
+                        <div v-if="adoption.payment.latest_submission">
+                            <dt>Receipt submitted</dt>
+                            <dd>
+                                {{ formatLongDate(adoption.payment.latest_submission.submitted_at) }}
+                                <a
+                                    :href="`/admin/adoption-payment-submissions/${adoption.payment.latest_submission.id}/receipt`"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="doc-link"
+                                >View receipt</a>
+                            </dd>
+                        </div>
+                        <div v-if="adoption.payment.verified_at">
+                            <dt>Verified</dt>
+                            <dd>{{ formatLongDate(adoption.payment.verified_at) }}<span v-if="adoption.payment.verifier"> by {{ adoption.payment.verifier.name }}</span></dd>
+                        </div>
+                        <div v-if="adoption.payment.latest_submission?.rejection_reason">
+                            <dt>Rejection reason</dt>
+                            <dd>{{ adoption.payment.latest_submission.rejection_reason }}</dd>
+                        </div>
+                    </dl>
+                    <div v-if="adoption.payment.status === 'Pending Verification'" class="payment-actions">
+                        <Link
+                            :href="`/admin/adoptions/${adoption.id}/payment/verify`"
+                            method="post"
+                            as="button"
+                            class="decision-btn decision-btn-approve"
+                            @before="confirmPayment"
+                        >Verify payment</Link>
+                        <button type="button" class="decision-btn decision-btn-reject" @click="rejectPayment">Reject receipt</button>
+                    </div>
+                </article>
             </div>
 
             <div class="back-link-wrap">
@@ -114,7 +152,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
 const props = defineProps({
@@ -127,16 +165,7 @@ const props = defineProps({
 const isPending = computed(() => props.adoption.status === 'Pending Review' || props.adoption.status === 'Pending');
 
 const documents = computed(() => {
-    const value = props.adoption.document_path;
-    if (!value) return [];
-    try {
-        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        if (Array.isArray(parsed)) return parsed;
-        if (typeof parsed === 'string') return [parsed];
-        return [];
-    } catch {
-        return [value];
-    }
+    return Array.from({ length: Number(props.adoption.document_count || 0) }, (_, index) => index);
 });
 
 function statusTextClass(status) {
@@ -151,7 +180,7 @@ function formatLongDate(value) {
 }
 
 function confirmApprove(visit) {
-    if (!window.confirm("Confirm approval? This will mark the application as approved and may change the pet's status.")) {
+    if (!window.confirm('Confirm approval? The ₱500 fee will become payable and the pet will be reserved while payment is reviewed.')) {
         visit.cancel();
     }
 }
@@ -160,6 +189,29 @@ function confirmReject(visit) {
     if (!window.confirm('Confirm rejection? This will mark the application as denied.')) {
         visit.cancel();
     }
+}
+
+function confirmPayment(visit) {
+    if (!window.confirm('Verify this receipt and finalize the adoption?')) {
+        visit.cancel();
+    }
+}
+
+function rejectPayment() {
+    const reason = window.prompt('Enter the reason this receipt is being rejected:');
+    if (!reason || !reason.trim()) return;
+    if (!window.confirm('Reject this receipt and allow the applicant to submit a corrected one?')) return;
+
+    router.post(`/admin/adoptions/${props.adoption.id}/payment/reject`, {
+        rejection_reason: reason.trim(),
+    });
+}
+
+function paymentStatusClass(status) {
+    if (status === 'Verified') return 'payment-status--verified';
+    if (status === 'Rejected') return 'payment-status--rejected';
+    if (status === 'Pending Verification') return 'payment-status--pending';
+    return 'payment-status--unpaid';
 }
 </script>
 
@@ -303,6 +355,30 @@ function confirmReject(visit) {
 
 .panel-answers {
     grid-column: 1 / -1;
+}
+
+.panel-payment {
+    grid-column: 1 / -1;
+}
+
+.payment-status {
+    display: inline-flex;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.82rem;
+    font-weight: 800;
+}
+
+.payment-status--verified { background: #dcfce7; color: #166534; }
+.payment-status--rejected { background: #fee2e2; color: #991b1b; }
+.payment-status--pending { background: #fef3c7; color: #92400e; }
+.payment-status--unpaid { background: #e2e8f0; color: #334155; }
+
+.payment-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
 }
 
 .info-list {

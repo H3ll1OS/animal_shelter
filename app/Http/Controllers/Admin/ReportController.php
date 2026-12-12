@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Adoption;
+use App\Models\AdoptionPayment;
 use App\Models\Donation;
 use App\Models\EuthanasiaLog;
 use App\Models\HealthRecord;
@@ -54,6 +55,12 @@ class ReportController extends Controller
             ->latest()->get();
         $data['details']['donations'] = Donation::whereBetween('created_at', [$p['start'], $p['end']])
             ->latest()->get();
+        $data['details']['adoption_payments'] = AdoptionPayment::with([
+            'adoption.pet:id,name',
+            'adoption.user:id,name',
+            'latestSubmission',
+        ])->whereBetween('created_at', [$p['start'], $p['end']])
+            ->latest()->get();
         $html = view('reports.pdf', $data)->render();
         $pdf = new Dompdf();
         $pdf->loadHtml($html);
@@ -103,6 +110,21 @@ class ReportController extends Controller
         $this->addSheet($book, 'Donations', ['ID', 'Donor', 'Amount', 'Payment Method', 'Verification Status', 'Submitted Date', 'Verified Date', 'Rejected Date'], function () use ($p) {
             return Donation::whereBetween('created_at', [$p['start'], $p['end']])->latest()->get()
                 ->map(fn ($d) => [$d->id, $d->anonymous ? 'Anonymous' : trim($d->name . ' ' . $d->last_name), (float) $d->amount, $d->payment_method, $d->status ?: 'Pending', $d->created_at?->toDateTimeString(), $d->verified_at?->toDateTimeString(), $d->rejected_at?->toDateTimeString()]);
+        });
+        $this->addSheet($book, 'Adoption Fees', ['Payment ID', 'Application ID', 'Applicant', 'Pet', 'Fee', 'Status', 'Receipt Submitted', 'Verified Date'], function () use ($p) {
+            return AdoptionPayment::with(['adoption.pet:id,name', 'adoption.user:id,name', 'latestSubmission'])
+                ->whereBetween('created_at', [$p['start'], $p['end']])
+                ->latest()->get()
+                ->map(fn ($payment) => [
+                    $payment->id,
+                    $payment->adoption_id,
+                    $payment->adoption?->full_name ?: $payment->adoption?->user?->name,
+                    $payment->adoption?->pet?->name,
+                    (float) $payment->amount,
+                    $payment->status,
+                    $payment->latestSubmission?->submitted_at?->toDateTimeString(),
+                    $payment->verified_at?->toDateTimeString(),
+                ]);
         });
         $this->addSheet($book, 'Health', ['ID', 'Pet', 'Diagnosis', 'Critical', 'Reported Date'], function () use ($p) {
             return HealthRecord::with('pet:id,name')->whereBetween('reported_date', [$p['start']->toDateString(), $p['end']->toDateString()])->latest('reported_date')->get()

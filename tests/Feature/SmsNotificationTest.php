@@ -237,7 +237,7 @@ class SmsNotificationTest extends TestCase
             'dedupe_key' => 'adoption:'.$adoption->id.':approved',
             'status' => 'pending',
         ]);
-        $this->assertDatabaseHas('pets', ['id' => $pet->id, 'status' => 'Adopted']);
+        $this->assertDatabaseHas('pets', ['id' => $pet->id, 'status' => 'Pending']);
 
         $adoption->refresh();
         $adoption->status = 'Pending';

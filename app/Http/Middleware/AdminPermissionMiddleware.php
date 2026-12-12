@@ -43,6 +43,7 @@ class AdminPermissionMiddleware
         $action = match (true) {
             in_array($name, ['admin.index', 'admin.notifications.clear'], true) => 'view',
             in_array($name, ['admin.donations.verify', 'admin.donations.reject'], true) => 'edit',
+            in_array($name, ['admin.adoptions.payment.verify', 'admin.adoptions.payment.reject'], true) => 'edit',
             str_contains($name, 'approve'), str_contains($name, 'reject') => 'approve',
             in_array($method, ['GET', 'HEAD'], true) && str_ends_with($name, '.create') => 'create',
             in_array($method, ['GET', 'HEAD'], true) && str_ends_with($name, '.edit') => 'edit',

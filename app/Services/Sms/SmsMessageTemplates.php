@@ -21,9 +21,10 @@ class SmsMessageTemplates
     {
         if ($approved) {
             return sprintf(
-                'Hi %s, your application for %s is approved. Contact the Animal Shelter for next steps. Thank you!',
+                'Hi %s, your application for %s is approved. Please pay the PHP %s adoption fee and submit your receipt through your account. Thank you!',
                 self::name($adoption->user?->name ?: $adoption->full_name),
-                self::petName($adoption)
+                self::petName($adoption),
+                number_format((float) ($adoption->payment?->amount ?? config('adoption.fee_amount', 500.00)), 2, '.', ',')
             );
         }
 

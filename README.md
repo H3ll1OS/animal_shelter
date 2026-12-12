@@ -29,6 +29,12 @@ Users can manage SMS consent under Account Settings. A queue worker and schedule
 
 Donation review decisions currently use Laravel email notifications when a real mail transport is configured. Donation review does not send SMS.
 
+## Adoption fee payments
+
+Approved adoption applications create a payable PHP 500.00 fee; applications do not require payment at submission. Receipts are stored on Laravel's private `local` disk and are accessible only to the applicant and authorized administrators. Rejected receipt attempts are retained as history.
+
+Approved applicants see the shelter's GCash recipient name and mobile number, the application-specific payment reference, and step-by-step transfer instructions before uploading a receipt. Set `ADOPTION_GCASH_ACCOUNT_NAME` and `ADOPTION_GCASH_MOBILE_NUMBER` in the deployment environment to change the public receiving details. Verify these details with the shelter before launch. Configure Laravel mail delivery for approval emails and run `php artisan migrate --force` to add the adoption payment and receipt history tables. The fee amount is snapshotted for each application when it is approved, so later fee changes do not alter existing records.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.

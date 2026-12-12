@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Adoption extends Model
 {
@@ -38,5 +39,10 @@ class Adoption extends Model
     public function postAdoptionVisits(): HasMany
     {
         return $this->hasMany(PostAdoptionVisit::class);
+    }
+
+    public function payment(): HasOne
+    {
+        return $this->hasOne(AdoptionPayment::class);
     }
 }

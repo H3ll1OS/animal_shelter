@@ -37,6 +37,23 @@
         @endforeach
         </tbody>
     </table>
+    <h2>Adoption Fee Payments</h2>
+    <table>
+        <thead><tr><th>Application</th><th>Applicant</th><th>Pet</th><th>Fee</th><th>Status</th><th>Receipt Submitted</th><th>Verified Date</th></tr></thead>
+        <tbody>
+        @foreach ($details['adoption_payments'] as $item)
+            <tr>
+                <td>#{{ $item->adoption_id }}</td>
+                <td>{{ $item->adoption?->full_name ?: $item->adoption?->user?->name }}</td>
+                <td>{{ $item->adoption?->pet?->name }}</td>
+                <td>PHP {{ number_format((float) $item->amount, 2) }}</td>
+                <td>{{ $item->status }}</td>
+                <td>{{ $item->latestSubmission?->submitted_at?->format('Y-m-d H:i') ?: '—' }}</td>
+                <td>{{ $item->verified_at?->format('Y-m-d H:i') ?: '—' }}</td>
+            </tr>
+        @endforeach
+        </tbody>
+    </table>
     <h2>Donations</h2>
     <table>
         <thead><tr><th>ID</th><th>Donor</th><th>Amount</th><th>Payment Method</th><th>Status</th><th>Date</th></tr></thead>

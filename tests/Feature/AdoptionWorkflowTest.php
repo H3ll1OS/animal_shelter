@@ -36,7 +36,7 @@ class AdoptionWorkflowTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertSame('Approved', $adoption->fresh()->status);
-        $this->assertSame('Adopted', $pet->fresh()->status);
+        $this->assertSame('Pending', $pet->fresh()->status);
 
         $this->actingAs($admin)
             ->post('/admin/adoptions/'.$adoption->id.'/reject')
@@ -66,7 +66,7 @@ class AdoptionWorkflowTest extends TestCase
 
         $this->assertSame('Approved', $first->fresh()->status);
         $this->assertSame('Pending', $second->fresh()->status);
-        $this->assertSame('Adopted', $pet->fresh()->status);
+        $this->assertSame('Pending', $pet->fresh()->status);
     }
 
     public function test_client_cannot_create_duplicate_pending_application_for_same_pet(): void
@@ -83,6 +83,9 @@ class AdoptionWorkflowTest extends TestCase
         ];
 
         $this->actingAs($user)->post('/adopt/'.$pet->id, $submission)->assertSessionHas('success');
+        $this->assertDatabaseMissing('adoption_payments', [
+            'adoption_id' => Adoption::query()->value('id'),
+        ]);
         $this->actingAs($user)->post('/adopt/'.$pet->id, $submission)
             ->assertSessionHas('error', 'You already have a pending application for this pet.');
 

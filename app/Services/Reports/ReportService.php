@@ -2,8 +2,10 @@
 
 namespace App\Services\Reports;
 
-use App\Models\Adoption;
 use App\Models\ActivityLog;
+use App\Models\Adoption;
+use App\Models\AdoptionPayment;
+use App\Models\AdoptionPaymentSubmission;
 use App\Models\Donation;
 use App\Models\EuthanasiaLog;
 use App\Models\HealthRecord;
@@ -46,7 +48,7 @@ class ReportService
             'end' => $end,
             'label' => $period === 'yearly'
                 ? $start->format('Y')
-                : ($start->format('Y-m-d') . ' to ' . $end->format('Y-m-d')),
+                : ($start->format('Y-m-d').' to '.$end->format('Y-m-d')),
         ];
     }
 
@@ -62,6 +64,19 @@ class ReportService
             ->whereHas('pet', fn ($q) => $q->where('status', 'Adopted'))
             ->whereBetween('created_at', [$start, $end])
             ->distinct()->count('id');
+        $verifiedAdoptionPayments = AdoptionPayment::where('status', 'Verified')
+            ->whereBetween('verified_at', [$start, $end]);
+        $paidAdoptionApplications = (clone $verifiedAdoptionPayments)->count();
+        $verifiedAdoptionFeeCollections = (float) (clone $verifiedAdoptionPayments)->sum('amount');
+        $unpaidAdoptionApplications = AdoptionPayment::where('status', 'Unpaid')
+            ->whereBetween('created_at', [$start, $end])
+            ->count();
+        $pendingAdoptionVerifications = AdoptionPayment::where('status', 'Pending Verification')
+            ->whereHas('latestSubmission', fn ($query) => $query->whereBetween('submitted_at', [$start, $end]))
+            ->count();
+        $rejectedAdoptionSubmissions = AdoptionPaymentSubmission::where('status', 'Rejected')
+            ->whereBetween('rejected_at', [$start, $end])
+            ->count();
 
         $donations = Donation::whereBetween('created_at', [$start, $end])->get();
         $verifiedDonations = Donation::where('status', 'Verified')
@@ -82,6 +97,11 @@ class ReportService
             'current_pet_population' => Pet::count(),
             'adoption_applications' => $adoptions->count(),
             'successful_adoptions' => $successfulAdoptions,
+            'paid_adoption_applications' => $paidAdoptionApplications,
+            'unpaid_adoption_applications' => $unpaidAdoptionApplications,
+            'pending_adoption_payment_verifications' => $pendingAdoptionVerifications,
+            'rejected_adoption_payment_submissions' => $rejectedAdoptionSubmissions,
+            'verified_adoption_fee_collections' => $verifiedAdoptionFeeCollections,
             'donation_submissions' => $donations->count(),
             'pending_donations' => $pendingDonations,
             'verified_donations' => $verifiedDonations->count(),
@@ -99,6 +119,11 @@ class ReportService
             ->groupBy('status')->orderBy('status')->pluck('total', 'status');
 
         $adoptionStatus = $adoptions->countBy(fn ($a) => $a->status ?: 'Unknown');
+        $adoptionPaymentStatus = AdoptionPayment::whereBetween('created_at', [$start, $end])
+            ->select('status', DB::raw('COUNT(*) as total'))
+            ->groupBy('status')
+            ->orderBy('status')
+            ->pluck('total', 'status');
         $donationStatus = [
             'Pending' => $pendingDonations,
             'Verified' => $verifiedDonations->count(),
@@ -143,6 +168,12 @@ class ReportService
 
         $donationDetails = Donation::whereBetween('created_at', [$start, $end])
             ->latest()->paginate(10, ['*'], 'donation_page');
+        $adoptionPaymentDetails = AdoptionPayment::with([
+            'adoption.pet:id,name',
+            'adoption.user:id,name',
+            'latestSubmission',
+        ])->whereBetween('created_at', [$start, $end])
+            ->latest()->paginate(10, ['*'], 'adoption_payment_page');
         $healthDetails = (clone $healthRecords)->with('pet:id,name,species')
             ->latest('reported_date')->paginate(10, ['*'], 'health_page');
         $vaccinationDetails = VaccineSchedule::with('pet:id,name,species')
@@ -166,6 +197,7 @@ class ReportService
                 'pets_species' => $petsBySpecies,
                 'pets_status' => $petsByStatus,
                 'adoption_status' => $adoptionStatus,
+                'adoption_payment_status' => $adoptionPaymentStatus,
                 'donation_status' => $donationStatus,
                 'vaccination_type' => $vaccinationByType,
                 'monitoring_status' => $monitoring,
@@ -174,6 +206,7 @@ class ReportService
             'details' => [
                 'adoptions' => $adoptionDetails,
                 'donations' => $donationDetails,
+                'adoption_payments' => $adoptionPaymentDetails,
                 'health' => $healthDetails,
                 'vaccinations' => $vaccinationDetails,
                 'monitoring' => $monitoringDetails,

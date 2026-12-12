@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Tests\TestCase;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\RateLimiter;
 
 class LoginTest extends TestCase
 {
@@ -68,5 +69,44 @@ class LoginTest extends TestCase
 
         // Should redirect to /
         $response->assertRedirect('/');
+    }
+
+    public function test_repeated_failed_web_logins_are_throttled_and_success_clears_the_limit(): void
+    {
+        RateLimiter::clear('web-login:'.hash('sha256', 'nobody@example.test|127.0.0.1'));
+
+        for ($attempt = 1; $attempt <= 4; $attempt++) {
+            $this->post('/login', [
+                'email' => 'nobody@example.test',
+                'password' => 'incorrect-password',
+            ])->assertSessionHasErrors('email');
+        }
+
+        $throttled = $this->post('/login', [
+            'email' => 'nobody@example.test',
+            'password' => 'incorrect-password',
+        ]);
+        $throttled->assertStatus(429)->assertSee('Too many login attempts');
+        $this->assertGreaterThan(0, (int) $throttled->headers->get('Retry-After'));
+
+        $this->post('/login', [
+            'email' => 'nobody@example.test',
+            'password' => 'incorrect-password',
+        ])->assertStatus(429);
+
+        $user = User::factory()->create([
+            'email' => 'nobody@example.test',
+            'role' => 'user',
+            'status' => 'Active',
+            'password' => bcrypt('correct-password'),
+        ]);
+
+        $this->travel(61)->seconds();
+        $this->post('/login', [
+            'email' => $user->email,
+            'password' => 'correct-password',
+        ])->assertRedirect('/');
+
+        $this->assertAuthenticatedAs($user);
     }
 }

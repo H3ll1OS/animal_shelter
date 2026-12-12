@@ -13,7 +13,7 @@
                     </div>
                 </div>
 
-                <div class="grid">
+                <div class="grid" :class="{ 'grid--success': flashSuccess }">
                     <div class="adopt-card form-card">
                         <div class="form-hero">
                             <div class="kicker">Adoption application</div>
@@ -58,10 +58,21 @@
 
                                 <div class="row g-3">
                                     <div class="col-lg-8">
-                                        <div class="drop-zone">
-                                            <label class="field-label mb-2">Supporting Document <span class="req">*</span></label>
-                                            <input @change="handleFileUpload" type="file" name="documents[]" accept=".pdf,.jpg,.jpeg,.png" multiple required>
-                                        </div>
+                                        <label class="drop-zone supporting-document-upload" for="adoption-supporting-documents">
+                                            <span class="field-label mb-2">Supporting Document <span class="req">*</span></span>
+                                            <input
+                                                id="adoption-supporting-documents"
+                                                @change="handleFileUpload"
+                                                type="file"
+                                                name="documents[]"
+                                                accept=".pdf,.jpg,.jpeg,.png"
+                                                multiple
+                                                required
+                                            >
+                                            <span class="supporting-document-hint">
+                                                {{ form.documents.length ? form.documents.map((file) => file.name).join(', ') : 'Click anywhere here to choose your file(s).' }}
+                                            </span>
+                                        </label>
                                     </div>
                                 </div>
                             </div>
@@ -73,10 +84,17 @@
                                         <li v-for="error in formErrors" :key="error.field">{{ error.message }}</li>
                                     </ul>
                                 </div>
-                                <div v-if="flashSuccess" class="alert alert-success mb-3" role="status">
-                                    <strong class="d-block mb-1">Adoption Application Submitted Successfully!</strong>
-                                    <p class="mb-1">{{ flashSuccess }}</p>
-                                    <p class="mb-0">Please wait for confirmation from our staff. Submission does not guarantee adoption approval.</p>
+                                <div v-if="flashSuccess" class="application-success mb-3" role="status" aria-live="polite">
+                                    <span class="application-success-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="m6 12.5 4 4L18.5 8" />
+                                        </svg>
+                                    </span>
+                                    <div class="application-success-copy">
+                                        <h3>Application submitted</h3>
+                                        <p>We’ve received your application for {{ pet.name }}. Our shelter team will review it and contact you with next steps.</p>
+                                        <span>Submission does not guarantee approval.</span>
+                                    </div>
                                 </div>
                                 <div v-if="flashError" class="alert alert-danger mb-3">
                                     {{ flashError }}
@@ -87,17 +105,20 @@
                                         Log In to Apply
                                     </Link>
                                 </div>
-                                <button v-else type="submit" class="accent-btn d-inline-flex justify-content-center align-items-center" :disabled="form.processing">
+                                <button v-else-if="!flashSuccess" type="submit" class="accent-btn d-inline-flex justify-content-center align-items-center" :disabled="form.processing">
                                     {{ form.processing ? 'Submitting...' : 'Submit Application' }}
                                 </button>
-                                <div class="text-center mt-3 text-muted note-text">
+                                <Link v-else href="/account/adoptions" class="accent-btn d-inline-flex justify-content-center align-items-center">
+                                    View My Applications
+                                </Link>
+                                <div v-if="!flashSuccess" class="text-center mt-3 text-muted note-text">
                                     Submitting doesn't guarantee adoption — we'll follow up after review.
                                 </div>
                             </div>
                         </form>
                     </div>
 
-                    <aside class="pet-card">
+                    <aside v-if="!flashSuccess" class="pet-card">
                         <div class="pet-media">
                             <img :src="petImage(pet.image_path)" :alt="pet.name">
                             <div class="pet-badge" :class="{ 'warn': pet.status !== 'Available' }">
@@ -180,3 +201,98 @@ function submitApplication() {
     });
 }
 </script>
+
+<style scoped>
+.grid.grid--success {
+    grid-template-columns: minmax(0, 740px);
+    justify-content: center;
+}
+
+.actions {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.actions > .mb-3,
+.actions > .mt-3,
+.actions > .adoption-login-wrap {
+    margin: 0 !important;
+}
+
+.supporting-document-upload {
+    display: block;
+    cursor: pointer;
+}
+
+.supporting-document-upload input {
+    display: block;
+    width: 100%;
+    margin-top: 0.75rem;
+    cursor: pointer;
+}
+
+.supporting-document-upload:focus-within {
+    outline: 3px solid rgba(249, 115, 22, 0.25);
+    outline-offset: 3px;
+}
+
+.supporting-document-hint {
+    display: block;
+    margin-top: 0.65rem;
+    color: #64748b;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.application-success {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.15rem 1.25rem;
+    border: 1px solid #a7d8bd;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #f1fbf5, #e8f6ee);
+    color: #184d35;
+}
+
+.application-success-icon {
+    display: grid;
+    flex: 0 0 2.4rem;
+    width: 2.4rem;
+    height: 2.4rem;
+    place-items: center;
+    border-radius: 50%;
+    background: #d3efdf;
+    color: #167044;
+}
+
+.application-success-icon svg {
+    width: 1.35rem;
+    height: 1.35rem;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.application-success-copy h3 {
+    margin: 0 0 0.3rem;
+    color: #155d39;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.application-success-copy p {
+    margin: 0;
+    color: #315c45;
+    line-height: 1.5;
+}
+
+.application-success-copy > span {
+    display: block;
+    margin-top: 0.45rem;
+    color: #557462;
+    font-size: 0.85rem;
+}
+</style>

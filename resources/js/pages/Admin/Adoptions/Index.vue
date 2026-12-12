@@ -6,14 +6,32 @@
                 <p>Review, approve, or reject applications submitted by users.</p>
             </header>
 
-            <div v-if="flash.success || flash.error" class="flash-wrap">
+            <div v-if="flash.success || flash.error || flash.warning" class="flash-wrap">
                 <div v-if="flash.success" class="flash flash-success" role="alert">
                     <span>{{ flash.success }}</span>
                 </div>
                 <div v-if="flash.error" class="flash flash-error" role="alert">
                     <span>{{ flash.error }}</span>
                 </div>
+                <div v-if="flash.warning" class="flash flash-warning" role="alert">
+                    <span>{{ flash.warning }}</span>
+                </div>
             </div>
+
+            <form class="filters" @submit.prevent="applyFilters">
+                <label>
+                    Search
+                    <input v-model="form.search" type="search" placeholder="Applicant, pet, or payment status">
+                </label>
+                <label>
+                    Payment status
+                    <select v-model="form.payment_status">
+                        <option value="">All payment statuses</option>
+                        <option v-for="status in paymentStatuses" :key="status" :value="status">{{ status }}</option>
+                    </select>
+                </label>
+                <button type="submit" class="filter-button">Search applications</button>
+            </form>
 
             <div class="table-card">
                 <div class="table-scroll">
@@ -26,6 +44,8 @@
                                 <th>Documents</th>
                                 <th>Date Submitted</th>
                                 <th class="text-center">Status</th>
+                                <th>Adoption Fee</th>
+                                <th>Payment Status</th>
                                 <th class="text-center">Actions</th>
                             </tr>
                         </thead>
@@ -35,11 +55,11 @@
                                 <td class="font-medium text-slate-900">{{ application.applicant_name || application.full_name || 'N/A' }}</td>
                                 <td class="text-slate-600">{{ application.pet?.name || 'N/A' }} ({{ application.pet?.species || 'N/A' }})</td>
                                 <td>
-                                    <div v-if="getDocs(application.document_path).length" class="docs-stack">
+                                    <div v-if="application.document_count" class="docs-stack">
                                         <a
-                                            v-for="(path, idx) in getDocs(application.document_path)"
+                                            v-for="idx in application.document_count"
                                             :key="idx"
-                                            :href="`/storage/${path}`"
+                                            :href="`/admin/adoptions/${application.id}/documents/${idx - 1}`"
                                             class="doc-link"
                                             target="_blank"
                                             rel="noopener"
@@ -55,6 +75,13 @@
                                         {{ application.status }}
                                     </span>
                                 </td>
+                                <td>{{ application.payment ? `₱${Number(application.payment.amount).toFixed(2)}` : '—' }}</td>
+                                <td>
+                                    <span v-if="application.payment" class="status-pill" :class="paymentPillClass(application.payment.status)">
+                                        {{ application.payment.status }}
+                                    </span>
+                                    <span v-else class="text-slate-400">Not generated</span>
+                                </td>
                                 <td class="text-center">
                                     <div class="action-cell">
                                         <Link :href="`/admin/adoptions/${application.id}`" class="view-link">View</Link>
@@ -63,7 +90,9 @@
                                             <span class="state-pill">Pending</span>
                                         </template>
                                         <template v-else-if="application.status === 'Approved'">
-                                            <span class="state-pill state-pill--muted">Finalized</span>
+                                            <span class="state-pill state-pill--muted">
+                                                {{ application.payment?.status === 'Verified' ? 'Finalized' : application.payment?.status || 'Approved' }}
+                                            </span>
                                         </template>
                                         <template v-else>
                                             <span class="state-pill state-pill--muted">{{ application.status }}</span>
@@ -73,7 +102,7 @@
                             </tr>
 
                             <tr v-if="applications.data.length === 0">
-                                <td colspan="7" class="empty-cell">No adoption applications found.</td>
+                                <td colspan="9" class="empty-cell">No adoption applications found.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -89,41 +118,49 @@
 
 <script setup>
 import { computed } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import PaginationLinks from '@/components/common/PaginationLinks.vue';
 
-defineProps({
+const props = defineProps({
     applications: {
         type: Object,
         required: true,
+    },
+    filters: {
+        type: Object,
+        default: () => ({ search: '', payment_status: '' }),
     },
 });
 
 const page = usePage();
 const flash = computed(() => page.props.flash || {});
+const paymentStatuses = ['Unpaid', 'Pending Verification', 'Verified', 'Rejected'];
+const form = useForm({
+    search: props.filters.search || '',
+    payment_status: props.filters.payment_status || '',
+});
+
+function applyFilters() {
+    router.get('/admin/adoptions', form.data(), { preserveState: true, preserveScroll: true });
+}
 
 function formatDate(value) {
     if (!value) return 'N/A';
     return String(value).slice(0, 10);
 }
 
-function getDocs(value) {
-    if (!value) return [];
-    try {
-        const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        if (Array.isArray(parsed)) return parsed;
-        if (typeof parsed === 'string') return [parsed];
-        return [];
-    } catch {
-        return [value];
-    }
-}
-
 function statusPillClass(status) {
     if (status === 'Pending Review' || status === 'Pending') return 'bg-yellow-100 text-yellow-800';
     if (status === 'Approved') return 'bg-green-100 text-green-800';
     return 'bg-red-100 text-red-800';
+}
+
+function paymentPillClass(status) {
+    if (status === 'Verified') return 'bg-green-100 text-green-800';
+    if (status === 'Pending Verification') return 'bg-yellow-100 text-yellow-800';
+    if (status === 'Rejected') return 'bg-red-100 text-red-800';
+    return 'bg-slate-100 text-slate-700';
 }
 </script>
 
@@ -171,6 +208,51 @@ function statusPillClass(status) {
     color: #b91c1c;
 }
 
+.flash-warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.filters {
+    display: flex;
+    align-items: end;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.filters label {
+    display: grid;
+    gap: 5px;
+    min-width: min(100%, 220px);
+    color: #475569;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.filters input,
+.filters select {
+    min-height: 38px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0 10px;
+}
+
+.filter-button {
+    min-height: 38px;
+    border: 0;
+    border-radius: 8px;
+    padding: 0 14px;
+    background: #ea580c;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .table-card {
     background: #ffffff;
     border: 1px solid #e2e8f0;
@@ -187,7 +269,7 @@ function statusPillClass(status) {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    min-width: 980px;
+    min-width: 1120px;
 }
 
 .adoptions-table thead {

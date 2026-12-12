@@ -22,6 +22,8 @@ use App\Http\Controllers\Admin\AdoptionController;
 use App\Http\Controllers\Admin\PostAdoptionMonitoringController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\SuperAdmin\SuperAdminController;
+use App\Http\Controllers\AdoptionDocumentController;
+use App\Http\Controllers\AdoptionPaymentController;
 
 // =========================================================================
 // 🔐 AUTHENTICATION ROUTES
@@ -64,6 +66,12 @@ Route::get('/contact', [HomeController::class, 'contact'])->name('contact');
 // Account settings (authenticated users)
 Route::middleware('auth')->group(function () {
     Route::get('/account/adoptions', [AccountController::class, 'adoptions'])->name('account.adoptions');
+    Route::get('/account/adoptions/{adoption}/documents/{index}', [AdoptionDocumentController::class, 'forOwner'])
+        ->whereNumber('index')->name('account.adoptions.documents.show');
+    Route::post('/account/adoptions/{adoption}/payment', [AdoptionPaymentController::class, 'store'])
+        ->name('account.adoptions.payment.store');
+    Route::get('/account/adoption-payment-submissions/{submission}/receipt', [AdoptionPaymentController::class, 'applicantReceipt'])
+        ->name('account.adoption-payments.receipt');
     Route::get('/account/settings', [AccountController::class, 'edit'])->name('account.settings');
     Route::patch('/account/settings', [AccountController::class, 'update'])->name('account.settings.update');
     Route::get('/account/password', [AccountController::class, 'editPassword'])->name('account.password.edit');
@@ -100,8 +108,16 @@ Route::middleware(['auth', 'admin', 'admin.permission'])->prefix('admin')->name(
 
     // Adoption Applications (Listing and Actions)
     Route::resource('adoptions', AdoptionController::class)->only(['index', 'show']);
+    Route::get('/adoptions/{adoption}/documents/{index}', [AdoptionDocumentController::class, 'forAdministrator'])
+        ->whereNumber('index')->name('adoptions.documents.show');
     Route::post('/adoptions/{adoption}/approve', [AdoptionController::class, 'approve'])->name('adoptions.approve');
     Route::post('/adoptions/{adoption}/reject', [AdoptionController::class, 'reject'])->name('adoptions.reject');
+    Route::get('/adoption-payment-submissions/{submission}/receipt', [AdoptionPaymentController::class, 'administratorReceipt'])
+        ->name('adoptions.payment.receipt');
+    Route::post('/adoptions/{adoption}/payment/verify', [AdoptionPaymentController::class, 'verify'])
+        ->name('adoptions.payment.verify');
+    Route::post('/adoptions/{adoption}/payment/reject', [AdoptionPaymentController::class, 'reject'])
+        ->name('adoptions.payment.reject');
 
     Route::prefix('post-adoption')->name('post-adoption.')->controller(PostAdoptionMonitoringController::class)->group(function () {
         Route::get('/', 'dashboard')->name('dashboard');

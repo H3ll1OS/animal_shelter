@@ -61,4 +61,12 @@ class Pet extends Model
     {
         return $this->hasMany(EuthanasiaLog::class, 'pet_id');
     }
+
+    public function hasApprovedAdoptionAwaitingPayment(): bool
+    {
+        return $this->adoptions()
+            ->where('status', 'Approved')
+            ->whereHas('payment', fn ($payments) => $payments->where('status', '!=', 'Verified'))
+            ->exists();
+    }
 }

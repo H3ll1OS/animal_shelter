@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Pet;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -84,27 +85,54 @@ class PetController extends Controller
             'age' => 'required|integer|min:0',
             'gender' => ['required', Rule::in(['Male', 'Female', 'Unknown'])],
             'description' => 'nullable|string',
-            'status' => ['required', Rule::in(['Available', 'Adopted', 'Sick', 'Fostered', 'Euthanized'])],
+            'status' => ['required', Rule::in(['Available', 'Adopted', 'Pending', 'Sick', 'Fostered', 'Euthanized'])],
             'date_received' => 'required|date',
             'image' => 'nullable|image|max:2048',
         ]);
 
-        if ($pet->euthanasiaLogs()->exists() && $validated['status'] !== 'Euthanized') {
-            return back()->withErrors(['status' => 'A pet with a euthanasia record must remain marked as Euthanized.']);
-        }
-
         $data = collect($validated)->except('image')->all();
+        $newImagePath = null;
 
         if ($request->hasFile('image')) {
-            if ($pet->image_path) {
-                Storage::disk('public')->delete($pet->image_path);
+            $newImagePath = $request->file('image')->store('pets', 'public');
+            if (! is_string($newImagePath)) {
+                throw new \RuntimeException('The pet image could not be stored.');
             }
-            $data['image_path'] = $request->file('image')->store('pets', 'public');
+            $data['image_path'] = $newImagePath;
         }
 
-        $pet->update($data);
+        $updated = DB::transaction(function () use ($pet, $data, $validated) {
+            $lockedPet = Pet::query()->lockForUpdate()->findOrFail($pet->id);
+            if ($lockedPet->euthanasiaLogs()->exists() && $validated['status'] !== 'Euthanized') {
+                return 'euthanized';
+            }
+            if (in_array($validated['status'], ['Available', 'Adopted'], true)
+                && $lockedPet->hasApprovedAdoptionAwaitingPayment()) {
+                return 'payment_pending';
+            }
 
-        return redirect()->route('admin.pets.index')->with('success', $pet->name.' updated successfully!');
+            $lockedPet->update($data);
+
+            return $lockedPet;
+        });
+
+        if (! $updated instanceof Pet) {
+            if ($newImagePath !== null) {
+                Storage::disk('public')->delete($newImagePath);
+            }
+
+            $message = $updated === 'euthanized'
+                ? 'A pet with a euthanasia record must remain marked as Euthanized.'
+                : 'This pet has an approved adoption awaiting payment verification and cannot be released or finalized manually.';
+
+            return back()->withErrors(['status' => $message]);
+        }
+
+        if ($newImagePath !== null && $pet->image_path) {
+            Storage::disk('public')->delete($pet->image_path);
+        }
+
+        return redirect()->route('admin.pets.index')->with('success', $updated->name.' updated successfully!');
     }
 
     /**

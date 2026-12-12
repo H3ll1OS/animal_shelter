@@ -54,7 +54,7 @@
                         <div class="field">
                             <label for="status">Adoption Status *</label>
                             <select id="status" v-model="form.status" required class="form-control" :class="{ 'border-red-500': form.errors.status }">
-                                <option v-for="status in ['Available','Fostered','Sick','Adopted']" :key="status" :value="status">{{ status }}</option>
+                                <option v-for="status in ['Available','Pending','Fostered','Sick','Adopted']" :key="status" :value="status">{{ status }}</option>
                             </select>
                             <p v-if="form.errors.status" class="field-error">{{ form.errors.status }}</p>
                         </div>

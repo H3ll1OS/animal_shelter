@@ -48,8 +48,9 @@ class ReportTest extends TestCase
             'status' => 'Available',
             'date_received' => '2026-11-10',
         ]);
+        $pet->forceFill(['created_at' => '2026-11-10 12:00:00'])->save();
         $adopter = User::factory()->create(['role' => 'user', 'status' => 'Active']);
-        Adoption::create([
+        $adoption = Adoption::create([
             'pet_id' => $pet->id,
             'user_id' => $adopter->id,
             'full_name' => 'Report Adopter',
@@ -58,6 +59,7 @@ class ReportTest extends TestCase
             'message' => 'Adoption request',
             'status' => 'Pending',
         ]);
+        $adoption->forceFill(['created_at' => '2026-11-10 12:00:00'])->save();
 
         $this->actingAs($admin)
             ->get(route('admin.reports.index', [

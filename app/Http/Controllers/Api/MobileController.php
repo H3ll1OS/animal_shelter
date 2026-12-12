@@ -231,17 +231,32 @@ class MobileController extends Controller
         $this->ensureAdmin($request, 'pets.edit');
 
         $validated = $this->validatePet($request);
-        if ($pet->euthanasiaLogs()->exists() && $validated['status'] !== 'Euthanized') {
-            return response()->json([
-                'message' => 'A pet with a euthanasia record must remain marked as Euthanized.',
-            ], 422);
-        }
+        $updated = DB::transaction(function () use ($pet, $validated) {
+            $lockedPet = Pet::query()->lockForUpdate()->findOrFail($pet->id);
+            if ($lockedPet->euthanasiaLogs()->exists() && $validated['status'] !== 'Euthanized') {
+                return 'euthanized';
+            }
+            if (in_array($validated['status'], ['Available', 'Adopted'], true)
+                && $lockedPet->hasApprovedAdoptionAwaitingPayment()) {
+                return 'payment_pending';
+            }
 
-        $pet->update($validated);
+            $lockedPet->update($validated);
+
+            return $lockedPet;
+        });
+
+        if (! $updated instanceof Pet) {
+            $message = $updated === 'euthanized'
+                ? 'A pet with a euthanasia record must remain marked as Euthanized.'
+                : 'This pet has an approved adoption awaiting payment verification and cannot be released or finalized manually.';
+
+            return response()->json(['message' => $message], 422);
+        }
 
         return response()->json([
             'message' => 'Pet updated successfully.',
-            'pet' => $this->petData($pet->fresh()),
+            'pet' => $this->petData($updated),
         ]);
     }
 
@@ -278,9 +293,12 @@ class MobileController extends Controller
             ], 409);
         }
 
-        return response()->json([
+        $emailSent = $decisions->notifyApprovedApplicant($adoption->fresh());
+
+        return response()->json(array_filter([
             'message' => 'Application approved successfully.',
-        ]);
+            'warning' => $emailSent ? null : 'Approval email was not sent. Configure Laravel mail delivery.',
+        ], static fn ($value) => $value !== null));
     }
 
     public function rejectAdoption(Request $request, Adoption $adoption, AdoptionDecisionService $decisions): JsonResponse

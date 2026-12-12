@@ -137,7 +137,7 @@ class PetController extends Controller
             }
 
             $documentPaths = collect($request->file('documents'))
-                ->map(fn ($file) => $file->store('adoption-documents', 'public'))
+                ->map(fn ($file) => $file->store('adoption-documents/web', 'local'))
                 ->values()
                 ->toJson();
 

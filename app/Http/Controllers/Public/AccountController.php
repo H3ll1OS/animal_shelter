@@ -24,11 +24,13 @@ class AccountController extends Controller
         $adoptions = $request->user()
             ->adoptions()
             ->with('pet:id,name,species,breed,image_path,status')
+            ->with('payment.latestSubmission')
             ->latest()
             ->get()
             ->map(function ($adoption) {
                 return [
                     'id' => $adoption->id,
+                    'document_count' => $this->documentCount($adoption->document_path),
                     'status' => $adoption->status,
                     'full_name' => $adoption->full_name,
                     'email' => $adoption->email,
@@ -37,6 +39,20 @@ class AccountController extends Controller
                     'created_at' => optional($adoption->created_at)->toISOString(),
                     'updated_at' => optional($adoption->updated_at)->toISOString(),
                     'decision_seen_at' => optional($adoption->decision_seen_at)->toISOString(),
+                    'payment' => $adoption->status === 'Approved' && $adoption->payment ? [
+                        'id' => $adoption->payment->id,
+                        'amount' => $adoption->payment->amount,
+                        'currency' => $adoption->payment->currency,
+                        'status' => $adoption->payment->status,
+                        'latest_submission' => $adoption->payment->latestSubmission ? [
+                            'id' => $adoption->payment->latestSubmission->id,
+                            'status' => $adoption->payment->latestSubmission->status,
+                            'submitted_at' => optional($adoption->payment->latestSubmission->submitted_at)->toISOString(),
+                            'verified_at' => optional($adoption->payment->latestSubmission->verified_at)->toISOString(),
+                            'rejected_at' => optional($adoption->payment->latestSubmission->rejected_at)->toISOString(),
+                            'rejection_reason' => $adoption->payment->latestSubmission->rejection_reason,
+                        ] : null,
+                    ] : null,
                     'pet' => $adoption->pet ? [
                         'id' => $adoption->pet->id,
                         'name' => $adoption->pet->name,
@@ -51,7 +67,19 @@ class AccountController extends Controller
 
         return Inertia::render('Frontend/MyAdoptions', [
             'adoptions' => $adoptions,
+            'paymentMethod' => config('adoption.payment_method', []),
+            'paymentInstructions' => config('adoption.payment_instructions', []),
         ]);
+    }
+
+    private function documentCount(?string $documentPath): int
+    {
+        $paths = json_decode((string) $documentPath, true);
+
+        return is_array($paths) && array_is_list($paths)
+            ? count(array_filter($paths, fn ($path) => is_string($path)
+                && preg_match('/\\Aadoption-documents\\/(?:web\\/)?[A-Za-z0-9]{40}\\.[A-Za-z0-9]{1,8}\\z/i', $path) === 1))
+            : 0;
     }
 
     public function edit()

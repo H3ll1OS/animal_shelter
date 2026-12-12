@@ -124,6 +124,13 @@
                 </div>
                 <article class="panel table-panel">
                     <div class="panel-title">
+                        <span class="panel-icon panel-icon--green" aria-hidden="true">₱</span>
+                        <div><h3>Adoption payments by status</h3><p>Fees generated in this period</p></div>
+                    </div>
+                    <BarChart :labels="Object.keys(charts.adoption_payment_status)" :values="Object.values(charts.adoption_payment_status)" />
+                    </article>
+                    <article class="panel chart-panel">
+                    <div class="panel-title">
                         <span class="panel-icon panel-icon--blue" aria-hidden="true">A</span>
                         <div><h3>Adoption applications</h3><p>{{ details.adoptions.total }} records</p></div>
                     </div>
@@ -134,6 +141,24 @@
                             <td>{{ row.pet?.name || 'N/A' }}</td>
                             <td><span class="status-badge" :class="statusTone(row.status)">{{ row.status }}</span></td>
                             <td>{{ formatDate(row.created_at) }}</td>
+                        </template>
+                    </DataTable>
+                </article>
+
+                <article class="panel table-panel">
+                    <div class="panel-title">
+                        <span class="panel-icon panel-icon--green" aria-hidden="true">₱</span>
+                        <div><h3>Adoption fee transactions</h3><p>{{ details.adoption_payments.total }} records · verified collections only</p></div>
+                    </div>
+                    <DataTable :rows="details.adoption_payments.data" empty="No adoption fee transactions for this period."
+                        :columns="['Applicant','Pet','Fee','Payment Status','Submitted','Verified']">
+                        <template #row="{ row }">
+                            <td><span class="primary-cell">{{ row.adoption?.full_name || row.adoption?.user?.name || 'N/A' }}</span></td>
+                            <td>{{ row.adoption?.pet?.name || 'N/A' }}</td>
+                            <td class="amount-cell">{{ formatMoney(row.amount) }}</td>
+                            <td><span class="status-badge" :class="statusTone(row.status)">{{ row.status }}</span></td>
+                            <td>{{ formatDate(row.latest_submission?.submitted_at) }}</td>
+                            <td>{{ formatDate(row.verified_at) }}</td>
                         </template>
                     </DataTable>
                 </article>
@@ -209,6 +234,11 @@ const cards = computed(() => [
     { label: 'Pet Population', value: props.summary.current_pet_population, description: 'Current shelter inventory', symbol: '↗', tone: 'slate', current: true },
     { label: 'Adoption Applications', value: props.summary.adoption_applications, description: 'Applications received', symbol: 'A', tone: 'blue' },
     { label: 'Successful Adoptions', value: props.summary.successful_adoptions, description: 'Approved and adopted', symbol: '✓', tone: 'green' },
+    { label: 'Adoption Fee Collections', value: formatMoney(props.summary.verified_adoption_fee_collections), description: 'Verified payments in this period only', symbol: '₱', tone: 'green' },
+    { label: 'Paid Adoption Applications', value: props.summary.paid_adoption_applications, description: 'Payments verified in this period', symbol: '✓', tone: 'green' },
+    { label: 'Unpaid Adoption Applications', value: props.summary.unpaid_adoption_applications, description: 'Fees generated in this period', symbol: '…', tone: 'amber' },
+    { label: 'Pending Payment Verifications', value: props.summary.pending_adoption_payment_verifications, description: 'Receipts awaiting review in this period', symbol: '…', tone: 'amber' },
+    { label: 'Rejected Payment Receipts', value: props.summary.rejected_adoption_payment_submissions, description: 'Rejected submissions in this period', symbol: '!', tone: 'rose' },
     { label: 'Verified Donations', value: props.summary.verified_donations, description: 'Verified in this period', symbol: 'V', tone: 'green' },
     { label: 'Pending Donations', value: props.summary.pending_donations, description: 'Awaiting review', symbol: '…', tone: 'amber' },
     { label: 'Rejected Donations', value: props.summary.rejected_donations, description: 'Rejected in this period', symbol: '!', tone: 'rose' },
